@@ -5,7 +5,7 @@ PWA installable sur iPhone et Android, hébergée gratuitement sur GitHub Pages,
 
 - **Recettes** : base Food.com (communauté, ~1M d'avis), filtrée ≥ 4,5★ et ≥ 10 avis, sans doublons
 - **Tags façon Marmiton** : difficulté, coût, temps, type de plat, pays, équipement
-- **Menu de la semaine** : généré selon vos goûts, remplacer / ajouter / retirer, portions par recette
+- **Menu de la semaine** : généré selon vos goûts, remplacer / ajouter / retirer, portions par recette (par défaut, celles prévues par la recette)
 - **Recherche** : par nom, ingrédient (FR ou EN), pays, avec filtres
 - **Liste de courses** : fusionnée, classée par rayon, quantités ajustées aux portions, cases à cocher, placard séparé
 - **Historique** : menus archivés, refaire un menu, noter les recettes

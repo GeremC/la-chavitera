@@ -51,6 +51,9 @@ const KW = {
 export const kwFr = k => KW[k] || null;
 
 export const name = r => r.fr || r.n;
+// nombre de personnes prévu par la recette (quantités rondes) ; `sv` n'est stocké que s'il diffère de 4
+export const servOf = id => DB.byId.get(id)?.sv || 4;
+export const clampPpl = (id, n) => Math.max(1, Math.min(Math.max(20, servOf(id)), n));
 
 export function minutes(m) {
   if (!m) return '?';
