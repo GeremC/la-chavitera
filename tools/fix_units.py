@@ -7,6 +7,7 @@ import hashlib, json, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from canon import clean_title
 from units import fix_ingredients, fr_step_units
 
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -31,8 +32,10 @@ def main():
     for r in idx["recipes"]:
         if r["id"] in keys:
             r["k"] = keys[r["id"]]
+        if r.get("fr"):
+            r["fr"] = clean_title(r["fr"])
     # nouvelle version : les navigateurs rechargent les fichiers (?v=...)
-    v = hashlib.md5((idx["v"] + "units-v3").encode()).hexdigest()[:10]
+    v = hashlib.md5((idx["v"] + "units-v4").encode()).hexdigest()[:10]
     idx["v"] = v
     (DATA / "index.json").write_text(json.dumps(idx, ensure_ascii=False, separators=(",", ":")), "utf-8")
     meta = json.loads((DATA / "version.json").read_text("utf-8"))

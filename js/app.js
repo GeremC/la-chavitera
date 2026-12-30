@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import { DB, loadDB, details, DIFF, COST, TYPES, EQUIP, kwFr, name, minutes,
-  fmtQty, unitFamily, toBase, fromBase, foodUrl, ingLabel, ingNote, qtyFor, servOf, clampPpl } from './data.js';
+  fmtQty, unitFamily, addQty, sumText, foodUrl, ingLabel, ingNote, qtyFor, servOf, clampPpl } from './data.js';
 import * as R from './reco.js';
 import { ic, ingIcon, typeIcon } from './icons.js';
 import { APP_VERSION } from './version.js';
@@ -392,6 +392,8 @@ function listTitle(t, ms, single, actions = '') {
 }
 
 // ------------------------------------------------------------ vue Courses
+// « sel et poivre » : deux articles, déjà comptés ailleurs dans la liste
+const SPLIT = { 'sel et poivre': ['sel', 'poivre'] };
 async function shoppingList(ms) {
   const agg = new Map();
   for (const m of ms) for (const it of m.items) {
@@ -400,26 +402,26 @@ async function shoppingList(ms) {
     const f = it.ppl / (d.serv || 4);
     for (const e of d.ing) {
       if (e.h) continue; // titre de section
-      const label = cap(e.fr || e.n);
-      const fam = unitFamily(e.u);
-      const key = norm(label).replace(/(\w)s\b/g, '$1') + '|' + fam;
-      if (!agg.has(key)) agg.set(key, { key, label, aisle: e.a || 'Autres', pantry: !!e.p, fam, w: !!e.w, q: 0, hasQ: false, units: new Set(), from: new Set(), ms: new Set(), en: e.n, k: e.k });
-      const a = agg.get(key);
-      if (e.q != null) { a.q += toBase(qtyFor(e, f), e.u); a.hasQ = true; if (e.u) a.units.add(e.u); }
-      a.from.add(m.id + '|' + name(r)); a.ms.add(m.id);
+      const names = SPLIT[e.fr] || [e.fr || e.n];
+      for (const nm of names) {
+        const label = cap(nm), key = norm(label).replace(/(\w)[sx]\b/g, '$1');
+        if (!agg.has(key)) agg.set(key, { key, label, aisle: e.a || 'Autres', sum: {}, from: new Set(), ms: new Set(), en: e.n, k: e.k, old: new Set() });
+        const a = agg.get(key);
+        if (names.length === 1) addQty(a.sum, e, qtyFor(e, f));
+        if (!ingImg[a.k] && ingImg[e.k]) { a.k = e.k; a.en = e.n; }
+        for (const u of new Set([unitFamily(e.u), ...(e.dn || e.lq || e.hb ? ['vol', 'mass'] : [])])) a.old.add(norm(label).replace(/(\w)s\b/g, '$1') + '|' + u);
+        a.from.add(m.id + '|' + name(r)); a.ms.add(m.id);
+      }
     }
   }
-  return [...agg.values()].map(a => {
-    let qty = '';
-    if (a.hasQ) { const [q, u] = fromBase(a.q, a.fam, a.units); qty = fmtQty(a.w ? Math.max(1, Math.round(q)) : q, u); }
-    return { ...a, ms: [...a.ms], qty };
-  });
+  return [...agg.values()].map(a => ({ ...a, ms: [...a.ms], old: [...a.old], qty: sumText(a.sum) }));
 }
 // un article fusionné de plusieurs listes est coché quand il l'est dans chacune
-const isChecked = i => i.ms.every(mid => S.get(`check:${mid}:${i.key}`, false));
+// les anciennes coches étaient rangées par article et unité (`old`) : reprises tant que l'article n'est pas retouché
+const isChecked = i => i.ms.every(mid => S.get(`check:${mid}:${i.key}`) ?? i.old.some(k => S.get(`check:${mid}:${k}`, false)));
 function shopStats(m, items) {
-  const main = items.filter(i => !i.pantry), extras = S.list(`extra:${m.id}:`);
-  return { done: main.filter(isChecked).length + extras.filter(([, e]) => e.done).length, total: main.length + extras.length, finished: S.get(`shopdone:${m.id}`, 0) };
+  const extras = S.list(`extra:${m.id}:`);
+  return { done: items.filter(isChecked).length + extras.filter(([, e]) => e.done).length, total: items.length + extras.length, finished: S.get(`shopdone:${m.id}`, 0) };
 }
 const AISLE_ORDER = ['Fruits & légumes', 'Viandes & poissons', 'Crèmerie & œufs', 'Boulangerie', 'Épicerie salée', 'Épicerie sucrée', 'Épices & condiments', 'Surgelés', 'Boissons', 'Autres'];
 async function renderShop() {
@@ -450,7 +452,7 @@ function fromHtml(i, withBadge) {
 }
 // rayons repliables : un rayon fini se replie tout seul ; un choix à la main tient tant que le rayon
 // ne change pas d'état (fini / pas fini)
-const aisleFold = new Map(), PANTRY = 'Placard';
+const aisleFold = new Map();
 function aisleClosed(a, full) {
   const f = aisleFold.get(a);
   if (f && f.full === full) return f.closed;
@@ -467,12 +469,11 @@ async function renderShopList(ms) {
   const now = shown('shop');
   if (tab !== 'shop' || !now || !sameIds(now.map(m => m.id), ids)) return;
   const extras = ms.flatMap(m => S.list(`extra:${m.id}:`).map(([id, e]) => ({ id, e, mid: m.id })));
-  const main = items.filter(i => !i.pantry), pantry = items.filter(i => i.pantry);
-  const doneN = main.filter(isChecked).length + extras.filter(x => x.e.done).length;
-  const totalN = main.length + extras.length;
+  const doneN = items.filter(isChecked).length + extras.filter(x => x.e.done).length;
+  const totalN = items.length + extras.length;
   const row = i => { const c = isChecked(i); return `<div class="item ${c ? 'done' : ''}" data-act="check" data-k="${esc(i.key)}" data-m="${i.ms.join(',')}">
       <span class="box">${c ? ic('check') : ''}</span><span class="thumb">${ingPic(i.k, i.en)}</span><div class="it">${esc(i.label)}<div class="from">${fromHtml(i, ms.length > 1)}</div></div><span class="qty">${esc(i.qty)}</span></div>`; };
-  const groups = AISLE_ORDER.map(a => [a, main.filter(i => i.aisle === a)]).filter(([, l]) => l.length);
+  const groups = AISLE_ORDER.map(a => [a, items.filter(i => i.aisle === a)]).filter(([, l]) => l.length);
   const dones = ms.map(m => S.get(`shopdone:${m.id}`, 0));
   const done = dones.every(Boolean) ? Math.max(...dones) : 0;
   const allChecked = totalN > 0 && doneN === totalN;
@@ -493,9 +494,6 @@ async function renderShopList(ms) {
     <div class="aisle extras"><div class="ahead"><h3>Autres articles</h3>${extras.length ? `<span class="acount">${extras.filter(x => x.e.done).length}/${extras.length}</span>` : ''}</div>
       ${extras.sort((a, b) => a.e.done - b.e.done).map(({ id, e, mid }) => `<div class="item ${e.done ? 'done' : ''}"><span class="box" data-act="xcheck" data-m="${mid}" data-id="${id}">${e.done ? ic('check') : ''}</span><div class="it" data-act="xcheck" data-m="${mid}" data-id="${id}">${esc(e.txt)}</div><button class="del" data-act="xdel" data-m="${mid}" data-id="${id}" aria-label="Supprimer">${ic('x')}</button></div>`).join('')}
       <form id="addx" class="item"><input class="field" id="xtxt" placeholder="Ajouter : lessive, pain, café…" style="padding:9px 12px"><button class="round red sm2" aria-label="Ajouter l'article">${ic('plus')}</button></form></div>
-    ${pantry.length ? (() => { const closed = aisleClosed(PANTRY, true);
-      return `<div class="aisle fold pantry ${closed ? 'closed' : ''}"><button class="ahead" data-act="aisle" data-a="${PANTRY}" data-full="1" aria-expanded="${!closed}"><h3>Placard : à vérifier</h3><span class="acount">${pantry.length}</span><span class="chev">${ic(closed ? 'down' : 'up')}</span></button>
-        ${closed ? '' : pantry.sort((x, y) => x.label.localeCompare(y.label, 'fr')).map(row).join('')}</div>`; })() : ''}
     ${!done && !allChecked ? `<div class="pagecta"><button class="btn big ghost" data-act="shopDone" data-m="${mids}">${ic('checks')} Valider les courses</button><p class="muted small center">Possible même s'il reste des articles non cochés.</p></div>` : ''}
     <p class="muted small center">Les quantités tiennent compte du nombre de personnes de chaque recette.</p>
     ${allChecked && !done ? `<div style="height:80px"></div><div class="sticky-cta ${ctaEnter ? 'enter' : ''}"><button class="btn big green" data-act="shopDone" data-m="${mids}">${ic('checks')} Tout valider</button></div>` : ''}`;
@@ -848,14 +846,14 @@ const A = {
   toggleDeleted: () => { showDeleted = !showDeleted; renderHistory(); },
   check: el => {
     const key = el.dataset.k, mids = el.dataset.m.split(',');
-    const v = !mids.every(mid => S.get(`check:${mid}:${key}`, false));
+    const v = !(renderShop.cache || []).some(i => i.key === key && isChecked(i));
     mids.forEach(mid => S.set(`check:${mid}:${key}`, v));
   },
   xcheck: el => { const k = `extra:${el.dataset.m}:${el.dataset.id}`; const e = S.get(k); if (e) S.set(k, { ...e, done: !e.done }); },
   xdel: el => S.del(`extra:${el.dataset.m}:${el.dataset.id}`),
   shareList: async () => {
     const items = renderShop.cache || [], ids = renderShop.ids || [];
-    const txt = 'Courses La Chavitera\n\n' + AISLE_ORDER.map(a => { const l = items.filter(i => i.aisle === a && !i.pantry && !isChecked(i)); return l.length ? a + '\n' + l.map(i => `- ${i.label}${i.qty ? ' : ' + i.qty : ''}`).join('\n') : ''; }).filter(Boolean).join('\n\n')
+    const txt = 'Courses La Chavitera\n\n' + AISLE_ORDER.map(a => { const l = items.filter(i => i.aisle === a && !isChecked(i)); return l.length ? a + '\n' + l.map(i => `- ${i.label}${i.qty ? ' : ' + i.qty : ''}`).join('\n') : ''; }).filter(Boolean).join('\n\n')
       + ids.flatMap(mid => S.list(`extra:${mid}:`)).filter(([, e]) => !e.done).map(([, e]) => '\n- ' + e.txt).join('');
     share(txt);
   },

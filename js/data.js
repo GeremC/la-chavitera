@@ -17,12 +17,21 @@ export async function loadDB() {
   return DB;
 }
 
+// solides mesurés à la tasse (fromage, chapelure, riz…) : en grammes ; liquides pesés (bouillon) : en ml
+function buyUnits(e) {
+  if (e.q == null) return;
+  if (e.dn && e.u === 'ml') { e.q *= e.dn; e.u = 'g'; }
+  else if (e.lq && e.u === 'g') e.u = 'ml';
+  else if (e.hb && e.u === 'ml') { const big = e.q > 90; e.q *= big ? 0.25 : 1 / 15; e.u = big ? 'g' : 'cs'; } // herbe hachée
+}
+
 export async function details(id) {
   if (DB.details.has(id)) return DB.details.get(id);
   const b = id % (DB.meta.buckets || 200);
   if (!bucketCache.has(b)) bucketCache.set(b, fetch(`data/r/${b}.json?v=${DB.meta.v}`).then(r => r.json()));
   const content = await bucketCache.get(b);
   const d = content[String(id)];
+  if (d) d.ing.forEach(buyUnits);
   DB.details.set(id, d);
   return d;
 }
@@ -100,6 +109,32 @@ export function fromBase(q, fam, units) {
     return q < 45 ? [q / 15, 'cs'] : [q, 'ml'];
   }
   return [q, fam === 'mass' ? 'g' : fam === 'count' ? null : fam];
+}
+
+// ------------------------------------------------------------ addition des courses
+// Un article = une seule ligne : on additionne par famille d'unités, puis on affiche « 300 g + 2 ».
+// herbes fraîches : tout est ramené en bouquets (un bouquet = 120 ml haché, 30 g, 20 brins, 40 feuilles)
+const BUNCH = { ml: 1 / 120, cs: 1 / 8, cc: 1 / 24, g: 1 / 30, botte: 1, brin: 1 / 20, branche: 1 / 20 };
+export function addQty(sum, e, q) {
+  if (q == null) return;
+  if (e.hb) { sum.herb = (sum.herb || 0) + q * (BUNCH[e.u] || 1 / 40); return; }
+  if (e.dn && (e.u === 'cs' || e.u === 'cc')) { // cuillères d'un solide : gardées à part tant qu'il n'y a qu'elles
+    sum.spoon = (sum.spoon || 0) + toBase(q, e.u); sum.dn = e.dn; (sum.su ||= new Set()).add(e.u); return;
+  }
+  const fam = unitFamily(e.u), f = (sum.fams ||= new Map());
+  if (!f.has(fam)) f.set(fam, { q: 0, units: new Set(), w: false });
+  const x = f.get(fam); x.q += toBase(q, e.u); x.w ||= !!e.w; if (e.u) x.units.add(e.u);
+}
+export function sumText(sum) {
+  if (sum.herb) { const n = Math.max(1, Math.ceil(sum.herb - 0.1)); return `${n} bouquet${n > 1 ? 's' : ''}`; }
+  const f = new Map(sum.fams || []), out = [];
+  if (sum.spoon) {
+    if (f.has('mass')) f.set('mass', { ...f.get('mass'), q: f.get('mass').q + sum.spoon * sum.dn });
+    else if (sum.spoon >= 60) f.set('mass', { q: sum.spoon * sum.dn, units: new Set(['g']) });
+    else { const [q, u] = fromBase(sum.spoon, 'vol', sum.su); out.push(fmtQty(q, u)); }
+  }
+  for (const [fam, x] of f) { const [q, u] = fromBase(x.q, fam, x.units); out.push(fmtQty(x.w ? Math.max(1, Math.round(q)) : q, u)); }
+  return out.join(' + ');
 }
 
 export function foodUrl(r) {

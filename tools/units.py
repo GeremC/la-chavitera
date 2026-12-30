@@ -11,12 +11,14 @@ déjà publiées, sans tout reconstruire).
 """
 import re
 
+from canon import canonicalize
+
 # ---------------------------------------------------------------- fruits et légumes
 # nom anglais (singulier) -> (grammes pour 1 pièce moyenne, ml une fois coupé, féminin ?, unité)
 PRODUCE = {
     "onion": (170, 240, False, None), "shallot": (40, 40, True, None),
     "green onion": (15, 30, False, None), "scallion": (15, 30, False, None), "spring onion": (15, 30, False, None),
-    "garlic": (5, 5, True, "gousse"), "garlic clove": (5, 5, True, None), "clove garlic": (5, 5, True, None),
+    "garlic": (5, 5, True, "gousse"), "garlic clove": (5, 5, True, "gousse"), "clove garlic": (5, 5, True, "gousse"),
     "leek": (150, 240, False, None), "carrot": (70, 120, True, None), "celery": (40, 120, False, "branche"),
     "celery rib": (40, 120, True, None), "celery stalk": (40, 120, True, None),
     "potato": (200, 200, True, None), "sweet potato": (200, 240, True, None), "yam": (200, 240, True, None),
@@ -369,7 +371,9 @@ def fix_ingredients(ings, has_units=True):
             e.pop("p", None)
             fr = (e.get("fr") or e.get("n") or "").strip().rstrip(":").strip()
             e["fr"] = fr[:1].upper() + fr[1:].lower() if fr.isupper() else fr
-        elif not e.get("u") and EGG.search(e.get("k") or "") and "substitute" not in (e.get("k") or ""):
+            continue
+        canonicalize(e)
+        if not e.get("u") and EGG.search(e.get("k") or "") and "substitute" not in (e.get("k") or ""):
             e["w"] = 1  # un œuf ne se coupe pas : quantité entière
             if e.get("fr"):
                 pl, sg = _fr_number(e["fr"], True), _fr_number(e["fr"], False)
