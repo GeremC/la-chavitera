@@ -37,6 +37,10 @@ En local, c'est pareil : `pip install pandas pyarrow` puis `python tools/build_d
 
 La clé anon est publique par conception : la table n'est accessible que via une fonction qui exige le code du foyer (16 caractères aléatoires).
 
+Le plan gratuit de Supabase met la base en pause après environ 7 jours de faible activité. Le workflow `supabase-keepalive.yml`
+l'interroge 4 fois par jour pour l'éviter. S'il échoue : tableau de bord Supabase > **Resume project**.
+GitHub désactive les tâches planifiées d'un dépôt public après 60 jours sans activité : les réactiver dans l'onglet Actions.
+
 ### 4. Installer sur iPhone
 Ouvrir le site dans **Safari** > Partager > **Sur l'écran d'accueil**.
 ⚠️ Sur iPhone, l'app installée a son propre stockage (séparé de Safari) : saisir le code du foyer **dans l'app installée**.
