@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import { DB, loadDB, details, DIFF, COST, TYPES, EQUIP, kwFr, name, minutes,
-  fmtQty, unitFamily, toBase, fromBase, foodUrl, ingLabel, ingNote, qtyFor } from './data.js';
+  fmtQty, unitFamily, toBase, fromBase, foodUrl, ingLabel, ingNote, qtyFor, servOf, clampPpl } from './data.js';
 import * as R from './reco.js';
 import { ic, ingIcon, typeIcon } from './icons.js';
 import { APP_VERSION } from './version.js';
@@ -104,7 +104,19 @@ function setTitle(t, actions = '') { $('#title').innerHTML = t; $('#topActions')
 // Le menu « courant » (celui qu'on prépare) est un choix propre à chaque téléphone.
 const LS_CUR = 'lc_cur_menu';
 let draft = null;                       // menu vide pas encore enregistré
-const newMenu = () => ({ id: S.uid(), created: Date.now(), items: [] });
+const newMenu = () => ({ id: S.uid(), created: Date.now(), items: [], sv: 1 });
+// Anciens menus (sans `sv`) : les recettes restées au nombre de personnes global passent à celui
+// prévu par la recette. Un nombre changé à la main est gardé.
+function toRecipeServings(m) {
+  const old = R.settings().people;
+  return { ...m, sv: 1, items: m.items.map(i => i.ppl === old ? { ...i, ppl: servOf(i.id) } : i) };
+}
+// À n'appeler qu'une fois l'état du foyer reçu, pour ne pas écraser un menu plus récent.
+// Les menus dont les courses sont faites ne bougent pas : leurs quantités sont déjà achetées.
+function upgradeMenus() {
+  if (!DB.ready || !['ok', 'off'].includes(S.sync.status)) return;
+  menus().filter(m => !m.sv && !S.get(`shopdone:${m.id}`, 0)).forEach(m => saveMenu(toRecipeServings(m)));
+}
 function migrateMenu() {
   // ancien format : une seule clé « menu » (peut aussi venir d'un téléphone pas encore à jour)
   const old = S.get('menu');
@@ -148,7 +160,7 @@ function deleteMenus(ids) {
 }
 function addToMenu(id, ppl) {
   const m = menu(); if (m.items.some(i => i.id === id)) return;
-  m.items.unshift({ id, ppl: ppl || R.settings().people }); saveMenu(m); toast('Ajouté en haut du menu'); // le dernier ajouté en premier
+  m.items.unshift({ id, ppl: ppl || servOf(id) }); saveMenu(m); toast('Ajouté en haut du menu'); // le dernier ajouté en premier
 }
 function removeFromMenu(id, m = menu()) {
   const idx = m.items.findIndex(i => i.id === id); if (idx < 0) return;
@@ -162,7 +174,7 @@ function replaceInMenu(id) {
   (S.get('skipped') || []).forEach(x => ex.add(x));
   const [n] = R.suggest(1, { exclude: ex, types: [old?.t || 'plat'] });
   if (!n) return toast('Plus de suggestion disponible');
-  m.items = m.items.map(i => i.id === id ? { id: n.id, ppl: i.ppl } : i); saveMenu(m);
+  m.items = m.items.map(i => i.id === id ? { id: n.id, ppl: servOf(n.id) } : i); saveMenu(m);
   const sk = (S.get('skipped') || []).concat(id).slice(-60); S.set('skipped', sk);
 }
 function fillMenu(target) {
@@ -171,14 +183,14 @@ function fillMenu(target) {
   const cur = m.items;
   if (cur.length < target) {
     const ex = new Set(m.items.map(i => i.id)); (S.get('skipped') || []).forEach(x => ex.add(x));
-    R.suggest(target - cur.length, { exclude: ex }).forEach(r => m.items.push({ id: r.id, ppl: st.people }));
+    R.suggest(target - cur.length, { exclude: ex }).forEach(r => m.items.push({ id: r.id, ppl: servOf(r.id) }));
   } else if (cur.length > target) m.items = m.items.slice(0, target);
   saveMenu(m);
 }
 function archiveWeek(mid) {
   const m = (mid && getMenu(mid)) || menu();
   if (!m.items.length) return toast('Le menu est vide');
-  S.set('hist:' + m.id, { id: m.id, date: Date.now(), created: m.created, items: m.items, ...(m.name ? { name: m.name } : {}) });
+  S.set('hist:' + m.id, { id: m.id, date: Date.now(), created: m.created, items: m.items, ...(m.sv ? { sv: 1 } : {}), ...(m.name ? { name: m.name } : {}) });
   S.del('amenu:' + m.id);
   S.set('skipped', []);
   askRatings(m.items.map(i => i.id), 'Comment était ce menu ?');
@@ -201,7 +213,7 @@ function askRatings(ids, title) {
 
 // ------------------------------------------------------------ réglages (résumé compact, ouvre le profil)
 function settingsBar(st) {
-  const bits = [`${st.people} pers.`];
+  const bits = [];
   if (st.exclusions.length) bits.push(`${st.exclusions.length} exclu${st.exclusions.length > 1 ? 's' : ''}`);
   const missing = EQUIP.filter(([c]) => !st.equipment.includes(c)).length;
   if (missing) bits.push(`${missing} appareil${missing > 1 ? 's' : ''} en moins`);
@@ -393,7 +405,7 @@ async function shoppingList(ms) {
       const key = norm(label).replace(/(\w)s\b/g, '$1') + '|' + fam;
       if (!agg.has(key)) agg.set(key, { key, label, aisle: e.a || 'Autres', pantry: !!e.p, fam, w: !!e.w, q: 0, hasQ: false, units: new Set(), from: new Set(), ms: new Set(), en: e.n, k: e.k });
       const a = agg.get(key);
-      if (e.q != null) { a.q += toBase(e.q * f, e.u); a.hasQ = true; if (e.u) a.units.add(e.u); }
+      if (e.q != null) { a.q += toBase(qtyFor(e, f), e.u); a.hasQ = true; if (e.u) a.units.add(e.u); }
       a.from.add(m.id + '|' + name(r)); a.ms.add(m.id);
     }
   }
@@ -599,8 +611,7 @@ function renderProfile() {
   const exLabel = k => ingLex?.fr.get(k) ? `${ingLex.fr.get(k)}` : k;
   view.innerHTML = `
     <div class="panel"><h3>${ic('users')} Foyer</h3><p class="muted small">Valeurs par défaut des nouveaux menus.</p>
-      <div class="row"><span class="spacer">Personnes</span>${stepper('setPeople', 0, st.people)}</div>
-      <div class="row" style="margin-top:10px"><span class="spacer">Repas par semaine</span>${stepper('setMeals', 0, st.meals)}</div>
+      <div class="row"><span class="spacer">Repas par semaine</span>${stepper('setMeals', 0, st.meals)}</div>
       <div style="margin-top:14px"><span>Recettes proposées :</span><div class="fchips" style="margin-top:8px;flex-wrap:wrap">
         ${['plat', 'entree', 'petit-dej', 'dessert'].map(t => `<button class="fchip ${st.menuTypes.includes(t) ? 'on' : ''}" data-act="mtype" data-v="${t}">${TYPES[t]}</button>`).join('')}</div></div>
       <div style="margin-top:6px"><span>Temps max conseillé :</span><div class="fchips" style="margin-top:8px">
@@ -647,7 +658,7 @@ function saveSettings(patch) { S.set('settings', { ...R.settings(), ...patch });
 async function openRecipe(id, ppl, fromPop) {
   const r = DB.byId.get(id); if (!r) return;
   const m = menu(), it = m.items.find(i => i.id === id);
-  sheetState = { id, ppl: ppl || it?.ppl || R.settings().people, showEn: false };
+  sheetState = { id, ppl: ppl || it?.ppl || servOf(id), showEn: false };
   sheet.classList.remove('closing'); sheet.hidden = false; document.body.style.overflow = 'hidden';
   sheet.innerHTML = '<div class="loader"></div>';
   if (!fromPop) navPush({ tab, sheet: id });
@@ -766,13 +777,13 @@ const A = {
   remove: el => removeFromMenu(+el.dataset.id),
   replace: el => replaceInMenu(+el.dataset.id),
   toggleMenu: el => { const id = +el.dataset.id; if (inMenu(id)) { const m = menu(); m.items = m.items.filter(i => i.id !== id); saveMenu(m); toast('Retirée du menu'); } else addToMenu(id); },
-  ppl: el => { const m = menu(); const it = m.items.find(i => i.id === +el.dataset.id); if (!it) return; it.ppl = Math.max(1, Math.min(20, it.ppl + +el.dataset.d)); saveMenu(m); },
+  ppl: el => { const m = menu(); const it = m.items.find(i => i.id === +el.dataset.id); if (!it) return; it.ppl = clampPpl(it.id, it.ppl + +el.dataset.d); saveMenu(m); },
   meals: el => { const n = Math.max(0, Math.min(14, menu().items.length + +el.dataset.d)); fillMenu(n); },
   fill: () => fillMenu(),
   archive: el => { const mid = el.dataset.m; ask({ title: 'Archiver ce menu ?', text: 'Il rejoint les Archives, où vous pourrez le refaire. On vous demandera ensuite votre avis sur les recettes.', ok: 'Archiver', onOk: () => archiveWeek(mid) }); },
   sadd: el => addToMenu(+el.dataset.id, sheetState?.ppl),
   sremove: el => removeFromMenu(+el.dataset.id),
-  sppl: el => { sheetState.ppl = Math.max(1, Math.min(20, sheetState.ppl + +el.dataset.d)); const m = menu(); const it = m.items.find(i => i.id === sheetState.id); if (it) { it.ppl = sheetState.ppl; saveMenu(m); } else renderSheet(); },
+  sppl: el => { sheetState.ppl = clampPpl(sheetState.id, sheetState.ppl + +el.dataset.d); const m = menu(); const it = m.items.find(i => i.id === sheetState.id); if (it) { it.ppl = sheetState.ppl; saveMenu(m); } else renderSheet(); },
   toggleEn: () => { sheetState.showEn = !sheetState.showEn; renderSheet(); },
   ingtip: el => { const e = sheetState?.ings?.[+el.dataset.i]; if (e) toast(e.qty ? `${e.label} : ${e.qty}` : e.label); },
   timerStart: el => {
@@ -828,7 +839,7 @@ const A = {
     if (!m.items.some(i => i.id === d.id)) {
       // même semaine : on la remet à sa place, sinon à la fin du menu actuel
       const at = d.menu === m.id ? Math.min(d.idx ?? m.items.length, m.items.length) : m.items.length;
-      m.items.splice(at, 0, { id: d.id, ppl: d.ppl || R.settings().people }); saveMenu(m);
+      m.items.splice(at, 0, { id: d.id, ppl: d.ppl || servOf(d.id) }); saveMenu(m);
     }
     S.del(k); $('#toast').hidden = true;
     if (el.closest('#toast') == null) toast('Recette remise dans le menu');
@@ -853,7 +864,8 @@ const A = {
   redo: el => {
     const h = S.get('hist:' + el.dataset.id); if (!h) return;
     // ajouté comme nouveau menu en cours : les autres menus ne sont pas touchés
-    const m = { id: S.uid(), created: Date.now(), items: h.items.map(i => ({ ...i })) };
+    let m = { ...newMenu(), items: h.items.map(i => ({ ...i })) };
+    if (!h.sv) m = toRecipeServings(m);
     saveMenu(m); setCur(m.id); toast('Menu ajouté à vos menus en cours'); switchTab('menu');
   },
   hrate: el => { const h = S.get('hist:' + el.dataset.id); if (h) askRatings(h.items.map(i => i.id), 'Noter ce menu'); },
@@ -891,7 +903,6 @@ const A = {
     if (!m || m.items.some(i => i.id === u.it.id)) return;
     m.items.splice(Math.min(u.idx, m.items.length), 0, u.it); saveMenu(m);
   },
-  setPeople: el => saveSettings({ people: Math.max(1, Math.min(20, R.settings().people + +el.dataset.d)) }),
   setMeals: el => saveSettings({ meals: Math.max(1, Math.min(14, R.settings().meals + +el.dataset.d)) }),
   mtype: el => { const st = R.settings(), v = el.dataset.v; let t = st.menuTypes.includes(v) ? st.menuTypes.filter(x => x !== v) : [...st.menuTypes, v]; if (!t.length) t = ['plat']; saveSettings({ menuTypes: t }); },
   maxt: el => saveSettings({ maxTime: +el.dataset.v }),
@@ -970,6 +981,7 @@ function render() {
 let rt = null;
 S.on(keys => {
   if (keys.includes('menu')) migrateMenu();
+  if (keys.includes('__sync')) upgradeMenus();
   if (tab !== 'discover' && (keys.includes('settings') || keys.includes('*'))) disc.shown = 30;
   clearTimeout(rt);
   rt = setTimeout(() => {

@@ -3,7 +3,8 @@ import { DB } from './data.js';
 import * as S from './store.js';
 
 export const DEFAULT_SETTINGS = {
-  people: 2, meals: 5, exclusions: [], equipment: ['four', 'micro-ondes', 'mixeur', 'batteur'],
+  people: 2, // plus réglable : sert seulement à reconnaître les anciens menus (voir toRecipeServings)
+  meals: 5, exclusions: [], equipment: ['four', 'micro-ondes', 'mixeur', 'batteur'],
   discovery: 0.35, menuTypes: ['plat'], maxTime: 0,
 };
 export const settings = () => ({ ...DEFAULT_SETTINGS, ...S.get('settings', {}) });

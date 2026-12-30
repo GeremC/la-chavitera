@@ -430,6 +430,7 @@ def build(args):
         if cuisine: idx["c"] = cuisine
         if img: idx["img"] = img
         if kcal and serv: idx["kc"] = kcal
+        if serv and serv != 4: idx["sv"] = serv  # nombre de personnes par défaut (4 si absent)
         index.append(idx)
 
         det = {"ing": out_ing, "st": [fr_step_units(f_to_c(s)) if tr.get("st") else f_to_c(s) for s in (tr.get("st") or r["steps"])],
@@ -447,7 +448,7 @@ def build(args):
     (DATA / "r").mkdir(parents=True, exist_ok=True)
     for old in (DATA / "r").glob("*.json"):
         old.unlink()
-    version = hashlib.md5(json.dumps([i["id"] for i in index]).encode() + str(len(translations)).encode() + b"units-v3").hexdigest()[:10]
+    version = hashlib.md5(json.dumps([i["id"] for i in index]).encode() + str(len(translations)).encode() + b"units-v3-sv").hexdigest()[:10]
     meta = {"v": version, "count": len(index), "buckets": BUCKETS,
             "cuisines": sorted({i["c"] for i in index if "c" in i}), "types": TYPE_FR,
             "source": "Food.com (Kaggle : Food.com - Recipes and Reviews)", "built": time.strftime("%Y-%m-%d")}
