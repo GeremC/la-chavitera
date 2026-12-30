@@ -7,7 +7,7 @@ PWA installable sur iPhone et Android, hébergée gratuitement sur GitHub Pages,
 - **Tags façon Marmiton** : difficulté, coût, temps, type de plat, pays, équipement
 - **Menu de la semaine** : généré selon vos goûts, remplacer / ajouter / retirer, portions par recette (par défaut, celles prévues par la recette)
 - **Recherche** : par nom, ingrédient (FR ou EN), pays, avec filtres
-- **Liste de courses** : fusionnée, classée par rayon, quantités ajustées aux portions, cases à cocher, placard séparé
+- **Liste de courses** : fusionnée, classée par rayon, quantités ajustées aux portions, cases à cocher, une seule ligne par article
 - **Historique** : menus archivés, refaire un menu, noter les recettes
 - **Recommandations** : 👍/👎 et étoiles, ingrédients exclus, équipement, curseur « mode découverte »
 

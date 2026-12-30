@@ -224,7 +224,7 @@ details.aisle summary::-webkit-details-marker{display:none}
 .item.done .thumb{opacity:.45}
 .ing b{display:block;font-weight:600;font-size:16px;color:var(--red-d);min-height:1.25em}
 .ing .orig{font-size:11px;color:var(--muted)}
-.pantry{margin-top:18px;border-top:1.5px dotted var(--line);padding-top:14px;text-align:center}
+.block .pantry{margin-top:18px;border-top:1.5px dotted var(--line);padding-top:14px;text-align:center}
 .steps{background:var(--white)}
 .step{display:flex;gap:14px;padding:12px 0}
 .step .n{width:40px;height:40px;border-radius:50%;background:var(--cream);flex:none;display:flex;align-items:center;justify-content:center;font-family:var(--head);font-weight:600;color:var(--red)}
@@ -532,7 +532,6 @@ html[data-dir=back]::view-transition-new(view){animation-name:vtInBack}
 @keyframes fadeout{to{opacity:0}}
 .ctasub{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:6px;font-size:13px;color:var(--muted);pointer-events:auto}
 .sheet .sticky-cta:not(.inpage) .ctasub{background:var(--white);border-radius:999px;padding:4px 12px;width:max-content;margin:6px auto 0;box-shadow:var(--shadow)}
-.aisle.fold.pantry .acount{background:var(--cream2);border-radius:999px;padding:0 8px;line-height:20px}
 /* bouton principal en bas de page (pas flottant) */
 .pagecta{margin:18px 0 0}
 .pagecta .btn{box-shadow:0 6px 18px color-mix(in srgb,var(--red) 30%,transparent)}

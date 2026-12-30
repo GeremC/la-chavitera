@@ -25,6 +25,7 @@ from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from canon import clean_title
 from units import fix_ingredients, fr_step_units
 from lexicon import (ING_FR, PANTRY, AISLES, CATEGORY_TYPE, TYPE_FR, CUISINES, EXPENSIVE,
                      EQUIPMENT, NAME_NOISE)
@@ -425,7 +426,7 @@ def build(args):
                "d": difficulty(len(r["steps"]), len(r["parts"]), total, r["kw"]),
                "p": cost(r["parts"], r["kw"]), "eq": equipment(steps_txt), "k": main_keys,
                "s": round(bayes(r["rating"], r["reviews"]), 3)}
-        if tr.get("n") and tr["n"].strip().lower() != r["name"].strip().lower(): idx["fr"] = tr["n"]
+        if tr.get("n") and tr["n"].strip().lower() != r["name"].strip().lower(): idx["fr"] = clean_title(tr["n"])
         if total: idx["tm"] = total
         if cuisine: idx["c"] = cuisine
         if img: idx["img"] = img
@@ -448,7 +449,7 @@ def build(args):
     (DATA / "r").mkdir(parents=True, exist_ok=True)
     for old in (DATA / "r").glob("*.json"):
         old.unlink()
-    version = hashlib.md5(json.dumps([i["id"] for i in index]).encode() + str(len(translations)).encode() + b"units-v3-sv").hexdigest()[:10]
+    version = hashlib.md5(json.dumps([i["id"] for i in index]).encode() + str(len(translations)).encode() + b"units-v4").hexdigest()[:10]
     meta = {"v": version, "count": len(index), "buckets": BUCKETS,
             "cuisines": sorted({i["c"] for i in index if "c" in i}), "types": TYPE_FR,
             "source": "Food.com (Kaggle : Food.com - Recipes and Reviews)", "built": time.strftime("%Y-%m-%d")}
