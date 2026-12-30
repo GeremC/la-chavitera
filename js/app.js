@@ -7,6 +7,7 @@ import { APP_VERSION } from './version.js';
 import { haptic, levelFor, hapticsOn, hapticsSupported, setHaptics } from './haptic.js';
 import { structureSteps, ingMatcher, renderStepText, fmtDur } from './steps.js';
 import * as T from './timers.js';
+import { ingInfo } from './inginfo.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view'), sheet = $('#sheet');
@@ -84,6 +85,8 @@ document.addEventListener('error', e => {
   const el = e.target;
   if (el.tagName === 'IMG' && 'fb' in el.dataset) {
     const d = document.createElement('div'); d.className = el.className + ' ph'; d.innerHTML = typeIcon(el.dataset.fb); el.replaceWith(d);
+  } else if (el.tagName === 'IMG' && el.dataset.small) {
+    delete el.dataset.small; el.src = el.src.replace('-Medium.png', '-Small.png');
   } else if (el.tagName === 'IMG' && 'fbi' in el.dataset) {
     const d = document.createElement('span'); d.innerHTML = ingIcon(el.dataset.fbi); el.replaceWith(d.firstChild);
   }
@@ -93,6 +96,8 @@ let ingImg = {};
 const ingPic = (k, n) => ingImg[k]
   ? `<img class="ingpic" loading="lazy" alt="" src="https://www.themealdb.com/images/ingredients/${encodeURIComponent(ingImg[k])}-Small.png" data-fbi="${esc(n)}">`
   : ingIcon(n);
+// grande photo pour l'aperçu ; si elle manque, on retombe sur la petite, puis sur l'icône
+const ingBig = (k, n) => ingPic(k, n).replace('-Small.png"', '-Medium.png" data-small="1"').replace(' loading="lazy"', '');
 const stepper = (act, id, val, suffix = '') =>
   `<span class="stepper"><button data-act="${act}" data-id="${id}" data-d="-1" aria-label="Moins">${ic('minus')}</button><span>${val}${suffix}</span><button data-act="${act}" data-id="${id}" data-d="1" aria-label="Plus">${ic('plus')}</button></span>`;
 function setTitle(t, actions = '') { $('#title').innerHTML = t; $('#topActions').innerHTML = actions; }
@@ -471,7 +476,7 @@ async function renderShopList(ms) {
   const extras = ms.flatMap(m => S.list(`extra:${m.id}:`).map(([id, e]) => ({ id, e, mid: m.id })));
   const doneN = items.filter(isChecked).length + extras.filter(x => x.e.done).length;
   const totalN = items.length + extras.length;
-  const row = i => { const c = isChecked(i); return `<div class="item ${c ? 'done' : ''}" data-act="check" data-k="${esc(i.key)}" data-m="${i.ms.join(',')}">
+  const row = i => { const c = isChecked(i); return `<div class="item ${c ? 'done' : ''}" data-act="check" data-ing="shop" data-k="${esc(i.key)}" data-m="${i.ms.join(',')}">
       <span class="box">${c ? ic('check') : ''}</span><span class="thumb">${ingPic(i.k, i.en)}</span><div class="it">${esc(i.label)}<div class="from">${fromHtml(i, ms.length > 1)}</div></div><span class="qty">${esc(i.qty)}</span></div>`; };
   const groups = AISLE_ORDER.map(a => [a, items.filter(i => i.aisle === a)]).filter(([, l]) => l.length);
   const dones = ms.map(m => S.get(`shopdone:${m.id}`, 0));
@@ -495,7 +500,7 @@ async function renderShopList(ms) {
       ${extras.sort((a, b) => a.e.done - b.e.done).map(({ id, e, mid }) => `<div class="item ${e.done ? 'done' : ''}"><span class="box" data-act="xcheck" data-m="${mid}" data-id="${id}">${e.done ? ic('check') : ''}</span><div class="it" data-act="xcheck" data-m="${mid}" data-id="${id}">${esc(e.txt)}</div><button class="del" data-act="xdel" data-m="${mid}" data-id="${id}" aria-label="Supprimer">${ic('x')}</button></div>`).join('')}
       <form id="addx" class="item"><input class="field" id="xtxt" placeholder="Ajouter : lessive, pain, café…" style="padding:9px 12px"><button class="round red sm2" aria-label="Ajouter l'article">${ic('plus')}</button></form></div>
     ${!done && !allChecked ? `<div class="pagecta"><button class="btn big ghost" data-act="shopDone" data-m="${mids}">${ic('checks')} Valider les courses</button><p class="muted small center">Possible même s'il reste des articles non cochés.</p></div>` : ''}
-    <p class="muted small center">Les quantités tiennent compte du nombre de personnes de chaque recette.</p>
+    <p class="muted small center">Appui long sur un article : voir ce que c'est.<br>Les quantités tiennent compte du nombre de personnes de chaque recette.</p>
     ${allChecked && !done ? `<div style="height:80px"></div><div class="sticky-cta ${ctaEnter ? 'enter' : ''}"><button class="btn big green" data-act="shopDone" data-m="${mids}">${ic('checks')} Tout valider</button></div>` : ''}`;
   $('#addx').addEventListener('submit', e => {
     e.preventDefault(); const v = $('#xtxt').value.trim(); if (!v) return; haptic('medium');
@@ -700,12 +705,12 @@ window.addEventListener('popstate', e => {
 // texte des étapes : grandes parties, ingrédients illustrés, durées → minuteur, températures
 function stepsHtml(steps, ings, f) {
   const find = ingMatcher(ings);
-  sheetState.ings = ings.map(e => ({ label: cap(ingLabel(e, qtyFor(e, f))) + (e.nt ? ', ' + ingNote(e, qtyFor(e, f)) : ''), qty: e.q != null ? fmtQty(qtyFor(e, f), e.u) : '' }));
+  sheetState.ings = ings.map(e => ({ label: cap(ingLabel(e, qtyFor(e, f))) + (e.nt ? ', ' + ingNote(e, qtyFor(e, f)) : ''), qty: e.q != null ? fmtQty(qtyFor(e, f), e.u) : '', e }));
   return structureSteps(steps).map(x => {
     if (x.kind === 'section') return `<div class="stsec ${x.note ? 'note' : ''}"><span>${x.note ? ic('info', 'sm') + ' ' : ''}${esc(x.title)}</span></div>`;
     const body = renderStepText(x.text, {
       ing: find,
-      ingHtml: (i, t) => `<button class="ingref" data-act="ingtip" data-i="${i}"><span class="ii">${ingPic(ings[i].k, ings[i].n)}</span>${esc(t)}</button>`,
+      ingHtml: (i, t) => `<button class="ingref" data-act="ingtip" data-ing="recipe" data-i="${i}"><span class="ii">${ingPic(ings[i].k, ings[i].n)}</span>${esc(t)}</button>`,
       timerHtml: (d, t) => `<button class="tmchip" data-act="timerStart" data-s="${d.sec}" data-n="${x.n || ''}" data-key="${sheetState.id}:${x.n || 'n'}:${d.start}:${d.sec}" aria-label="Lancer un minuteur de ${fmtDur(d.sec)}">${ic('timer', 'sm')}${esc(t)}</button>`,
       tempHtml: t => `<span class="tempchip">${ic('thermo', 'sm')}${esc(t)}</span>`,
     });
@@ -722,7 +727,7 @@ async function renderSheet(top) {
   const y = sheet.scrollTop;
   const f = ppl / (d.serv || 4);
   const rt = S.get('rate:' + id, {}), fav = S.get('fav:' + id, false), inM = inMenu(id), m = menu();
-  const main = d.ing.filter(e => !e.p), pantry = d.ing.filter(e => e.p && !e.h);
+  const ings = d.ing.filter(e => !e.h), main = d.ing.filter(e => !e.p), pantry = d.ing.filter(e => e.p && !e.h);
   const full = Math.round(r.r * 2) / 2;
   const starsTxt = ic('starFill').repeat(Math.floor(full)) + (full % 1 ? ic('starHalf') : '') + ic('star').repeat(5 - Math.ceil(full));
   const kws = (d.kw || []).map(kwFr).filter(Boolean);
@@ -748,12 +753,13 @@ async function renderSheet(top) {
     <div class="block"><h3>Ingrédients</h3>
       <div class="forppl">Pour ${stepper('sppl', id, ppl, ic('users', 'sm'))}</div>
       ${!d.units ? `<p class="muted small center">La source ne précise pas toujours les unités : quantités indicatives (adaptées à ${ppl} pers.).</p>` : ''}
-      <div class="ings">${main.map(e => { if (e.h) return `<div class="ingsec">${esc(cap(e.fr || e.n))}</div>`; const q = qtyFor(e, f), nt = ingNote(e, q); return `<div class="ing"><div class="bub">${ingPic(e.k, e.n)}</div><b>${q != null ? esc(fmtQty(q, e.u)) : ''}</b>${esc(cap(ingLabel(e, q)))}${nt ? `<div class="orig">${esc(nt)}</div>` : ''}${e.raw && !e.fr ? `<div class="orig">${esc(e.raw)}</div>` : ''}</div>`; }).join('')}</div>
-      ${pantry.length ? `<div class="pantry"><b>Vérifiez que vous avez…</b><br><span class="muted">${pantry.map(e => esc(cap(e.fr || e.n)) + (e.q != null && e.u ? ' (' + esc(fmtQty(e.q * f, e.u)) + ')' : '')).join(' · ')}</span></div>` : ''}
+      <p class="muted small center inghint">Appui long sur un ingrédient : voir ce que c'est.</p>
+      <div class="ings">${main.map(e => { if (e.h) return `<div class="ingsec">${esc(cap(e.fr || e.n))}</div>`; const q = qtyFor(e, f), nt = ingNote(e, q); return `<div class="ing" data-ing="recipe" data-i="${ings.indexOf(e)}"><div class="bub">${ingPic(e.k, e.n)}</div><b>${q != null ? esc(fmtQty(q, e.u)) : ''}</b>${esc(cap(ingLabel(e, q)))}${nt ? `<div class="orig">${esc(nt)}</div>` : ''}${e.raw && !e.fr ? `<div class="orig">${esc(e.raw)}</div>` : ''}</div>`; }).join('')}</div>
+      ${pantry.length ? `<div class="pantry"><b>Vérifiez que vous avez…</b><br><span class="muted">${pantry.map(e => `<span data-ing="recipe" data-i="${ings.indexOf(e)}">${esc(cap(e.fr || e.n))}${e.q != null && e.u ? ' (' + esc(fmtQty(e.q * f, e.u)) + ')' : ''}</span>`).join(' · ')}</span></div>` : ''}
     </div>
     <div class="block steps"><h3>Recette</h3>
       ${d.stEn ? `<div class="center" style="margin-bottom:8px"><button class="pill" data-act="toggleEn">${showEn ? 'Voir en français' : 'Voir la version originale (anglais)'}</button></div>` : ''}
-      ${stepsHtml(steps, d.ing.filter(e => !e.h), f)}
+      ${stepsHtml(steps, ings, f)}
     </div>
     <div class="rate"><h3>Vous l'avez cuisinée ?</h3>
       <div class="thumbs"><button class="${rt.thumb === 1 ? 'sel' : ''}" data-act="thumb" data-id="${id}" data-v="1" aria-label="J'ai aimé">${ic('thumbUp')}</button><button class="${rt.thumb === -1 ? 'sel' : ''}" data-act="thumb" data-id="${id}" data-v="-1" aria-label="Bof">${ic('thumbDown')}</button></div>
@@ -927,6 +933,46 @@ async function share(text) {
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = A[el.dataset.act]; if (fn) { e.preventDefault(); haptic(levelFor(el.dataset.act)); fn(el); }
+});
+
+// ------------------------------------------------------------ appui long : aperçu d'un ingrédient
+function ingPreview(el) {
+  let x;
+  if (el.dataset.ing === 'shop') {
+    const i = renderShop.cache?.find(v => v.key === el.dataset.k); if (!i) return;
+    x = { label: i.label, k: i.k, en: i.en, qty: i.qty, aisle: i.aisle, from: fromHtml(i, i.ms.length > 1) };
+  } else {
+    const t = sheetState?.ings?.[+el.dataset.i]; if (!t) return;
+    x = { label: cap(t.e.fr || t.e.n), k: t.e.k, en: t.e.n, qty: t.qty, aisle: t.e.a, raw: t.e.raw };
+  }
+  const info = ingInfo(x.label);
+  const row = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
+  haptic('medium');
+  modal(`<div class="ingpv"><div class="pvimg">${ingBig(x.k, x.en)}</div><h2>${esc(x.label)}</h2>
+    ${info ? `<p>${esc(info)}</p>` : `<p class="muted">Pas encore de description. <a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(x.en || x.label)}" target="_blank" rel="noopener">Voir des images</a></p>`}
+    <dl>${row('Quantité', esc(x.qty))}${row('Rayon', esc(x.aisle))}${row('Recettes', x.from)}${row('Nom d\'origine', esc(x.raw || x.en))}</dl>
+    <button class="btn big ghost" data-act="closeModal">Fermer</button></div>`);
+}
+let press = null, pressed = false; // pressed : l'aperçu vient de s'ouvrir, le clic du relâchement est ignoré
+const pressEnd = () => { if (press) { clearTimeout(press.t); press = null; } };
+document.addEventListener('pointerdown', e => {
+  pressEnd(); pressed = false;
+  const el = e.target.closest?.('[data-ing]');
+  if (!el || !e.isPrimary || e.button) return;
+  press = { x: e.clientX, y: e.clientY, t: setTimeout(() => { press = null; pressed = true; ingPreview(el); }, 450) };
+});
+document.addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) pressEnd(); });
+document.addEventListener('pointerup', () => { pressEnd(); if (pressed) setTimeout(() => { pressed = false; }, 400); });
+document.addEventListener('pointercancel', () => { pressEnd(); pressed = false; });
+document.addEventListener('scroll', pressEnd, { capture: true, passive: true });
+// isTrusted : la vibration iPhone passe par un clic simulé, à laisser passer
+window.addEventListener('click', e => { if (pressed && e.isTrusted) { pressed = false; e.preventDefault(); e.stopPropagation(); } }, true);
+// pas de menu du navigateur pendant l'appui ; à la souris, le clic droit ouvre aussi l'aperçu
+document.addEventListener('contextmenu', e => {
+  const el = e.target.closest?.('[data-ing]');
+  if (pressed) return e.preventDefault();
+  if (!el) return;
+  e.preventDefault(); if (e.pointerType === 'mouse') { pressEnd(); ingPreview(el); }
 });
 
 // ------------------------------------------------------------ navigation & rendu
