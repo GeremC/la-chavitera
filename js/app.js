@@ -72,8 +72,12 @@ function ask({ title, text = '', ok, danger = false, input = null, onOk }) {
 // d'onglet en onglet) ; la recherche, les listes, la fiche recette et les fenêtres empilent un niveau de plus.
 // Retour : ferme d'abord fiche / fenêtre, puis recule d'un onglet vers la gauche ; depuis Choisir, quitte l'app.
 const navState = () => history.state && typeof history.state.d === 'number' ? history.state : { tab: 'menu', d: 0 };
-const navPush = st => history.pushState({ ...st, d: navState().d + 1 }, '');
-const navReplace = st => history.replaceState(st, '');
+// Sur PC, chaque écran a son adresse : F5 le rouvre. Sur téléphone l'adresse ne change pas.
+const HASH = { discover: '#recherche', shop: '#courses', cook: '#cuisiner', history: '#archives', profile: '#profil' };
+const isWide = window.matchMedia('(min-width:900px) and (min-height:500px)');
+const navUrl = st => location.pathname + location.search + (!isWide.matches ? '' : st.sheet ? '#recette/' + st.sheet : HASH[st.tab] || '');
+const navPush = st => history.pushState({ ...st, d: navState().d + 1 }, '', navUrl(st));
+const navReplace = st => history.replaceState(st, '', navUrl(st));
 let pendingTab = null;
 // Courses / Cuisiner : on retient la ou les listes ouvertes pour que le retour y ramène
 const tabState = t => (t === 'shop' || t === 'cook') && pick[t] ? { tab: t, list: pick[t] } : { tab: t };
@@ -255,15 +259,15 @@ function renderMenu() {
     ${settingsBar(st)}
     ${old ? `<div class="banner yellow"><span class="be">${ic('calendar')}</span><div class="spacer"><b style="background:none;color:inherit;padding:0">Nouvelle semaine ?</b><br><span class="small">Archivez ce menu pour le retrouver dans les Archives.</span></div><button class="btn small" data-act="archive" data-m="${m.id}">Archiver</button></div>` : ''}
     <div class="row mealsrow"><span class="spacer">Repas au menu</span>${stepper('meals', 0, m.items.length)}</div>
-    ${m.items.length ? items : `<div class="empty"><div class="ee">${ic('utensils')}</div><h2>Menu vide</h2><p class="muted">On vous propose ${st.meals} recettes selon vos goûts ?</p><button class="btn" data-act="fill">Générer mon menu</button></div>`}
-    <button class="addmeal" data-act="go" data-tab="discover"><div class="plate ph">${ic('pot')}</div><span class="spacer">Ajouter une recette</span><span class="round red">${ic('plus')}</span></button>
-    ${m.items.length ? `<div class="pagecta"><button class="btn big" data-act="goShop" data-m="${m.id}">${ic('cart')} Voir la liste de courses</button></div>
+    <div class="meals">${m.items.length ? items : `<div class="empty"><div class="ee">${ic('utensils')}</div><h2>Menu vide</h2><p class="muted">On vous propose ${st.meals} recettes selon vos goûts ?</p><button class="btn" data-act="fill">Générer mon menu</button></div>`}
+    <button class="addmeal" data-act="go" data-tab="discover"><div class="plate ph">${ic('pot')}</div><span class="spacer">Ajouter une recette</span><span class="round red">${ic('plus')}</span></button></div>
+    <div class="mside">${m.items.length ? `<div class="pagecta"><button class="btn big" data-act="goShop" data-m="${m.id}">${ic('cart')} Voir la liste de courses</button></div>
       <div class="menuacts"><button class="pill" data-act="archive" data-m="${m.id}">${ic('archive')} Archiver ce menu</button><button class="pill" data-act="delCur">${ic('trash')} Supprimer</button></div>` : ''}
     ${extras.length ? `<div class="suggest"><h2>On vous suggère aussi…</h2>${extras.map(r => `
       <div class="meal"><button data-act="open" data-id="${r.id}">${plate(r)}</button><div class="info">
         <h3 data-act="open" data-id="${r.id}">${esc(name(r))}</h3>
         <div class="chips"><span class="chip" style="color:var(--ink)">${ic('starFill', 'sm gold')}${r.r.toFixed(1)}</span><span class="chip" style="color:var(--ink)">${ic('clock')} ${minutes(r.tm)}</span></div>
-        <div><button class="pill" data-act="add" data-id="${r.id}">Ajouter</button></div></div></div>`).join('')}</div>` : ''}
+        <div><button class="pill" data-act="add" data-id="${r.id}">Ajouter</button></div></div></div>`).join('')}</div>` : ''}</div>
     <div style="height:20px"></div>`;
 }
 
@@ -384,7 +388,7 @@ function overview(t, act, stats, intro) {
   view.innerHTML = `
     <div class="row" style="margin:0 2px 12px;align-items:flex-start"><p class="muted small spacer" style="margin:0">${intro}</p>
       <button class="linkbtn small" data-act="lall" data-t="${t}">${allOn ? 'Tout décocher' : 'Tout cocher'}</button></div>
-    ${act.map((m, i) => lcard(m, stats[i], t)).join('')}
+    <div class="lgrid">${act.map((m, i) => lcard(m, stats[i], t)).join('')}</div>
     <div class="center" style="margin-top:6px"><button class="pill" data-act="newMenu">${ic('plus')} Nouveau menu</button></div>
     <div style="height:90px"></div>
     ${selBar(t)}`;
@@ -486,19 +490,19 @@ async function renderShopList(ms) {
   const ctaEnter = allChecked && !done && !renderShop.ctaShown;
   renderShop.ctaShown = allChecked && !done;
   view.innerHTML = `
-    ${done ? `<div class="banner green shopdone"><span class="bi">${ic('checks')}</span><div class="spacer"><b class="plain">Courses faites</b><br><span class="small">Validées le ${shortDate(done)}.</span><br><button class="linkbtn small" data-act="shopReopen" data-m="${mids}">${ic('undo', 'sm')} Rouvrir la liste</button></div>
+    <div class="shside">${done ? `<div class="banner green shopdone"><span class="bi">${ic('checks')}</span><div class="spacer"><b class="plain">Courses faites</b><br><span class="small">Validées le ${shortDate(done)}.</span><br><button class="linkbtn small" data-act="shopReopen" data-m="${mids}">${ic('undo', 'sm')} Rouvrir la liste</button></div>
       <button class="btn small" data-act="goCook" data-m="${mids}">Cuisiner</button></div>` : ''}
     <div class="shopsum"><span>${ms.length > 1 ? `${ms.length} listes · ` : ''}${nR} recette${nR > 1 ? 's' : ''}</span><b>${doneN}/${totalN} articles</b></div>
     <div class="progress"><i style="width:${totalN ? Math.round(doneN / totalN * 100) : 0}%"></i></div>
-    ${dishesBlock(ms)}
-    ${groups.map(([a, l]) => {
+    ${dishesBlock(ms)}</div>
+    <div class="aisles">${groups.map(([a, l]) => {
       const n = l.filter(isChecked).length, closed = aisleClosed(a, n === l.length);
       return `<div class="aisle fold ${closed ? 'closed' : ''} ${n === l.length ? 'full' : ''}"><button class="ahead" data-act="aisle" data-a="${esc(a)}" data-full="${n === l.length ? 1 : 0}" aria-expanded="${!closed}"><h3>${a}</h3><span class="acount">${n === l.length ? ic('check', 'sm') : ''}${n}/${l.length}</span><span class="chev">${ic(closed ? 'down' : 'up')}</span></button>
         ${closed ? '' : l.sort((x, y) => (isChecked(x) - isChecked(y)) || x.label.localeCompare(y.label, 'fr')).map(row).join('')}</div>`;
     }).join('')}
     <div class="aisle extras"><div class="ahead"><h3>Autres articles</h3>${extras.length ? `<span class="acount">${extras.filter(x => x.e.done).length}/${extras.length}</span>` : ''}</div>
       ${extras.sort((a, b) => a.e.done - b.e.done).map(({ id, e, mid }) => `<div class="item ${e.done ? 'done' : ''}"><span class="box" data-act="xcheck" data-m="${mid}" data-id="${id}">${e.done ? ic('check') : ''}</span><div class="it" data-act="xcheck" data-m="${mid}" data-id="${id}">${esc(e.txt)}</div><button class="del" data-act="xdel" data-m="${mid}" data-id="${id}" aria-label="Supprimer">${ic('x')}</button></div>`).join('')}
-      <form id="addx" class="item"><input class="field" id="xtxt" placeholder="Ajouter : lessive, pain, café…" style="padding:9px 12px"><button class="round red sm2" aria-label="Ajouter l'article">${ic('plus')}</button></form></div>
+      <form id="addx" class="item"><input class="field" id="xtxt" placeholder="Ajouter : lessive, pain, café…" style="padding:9px 12px"><button class="round red sm2" aria-label="Ajouter l'article">${ic('plus')}</button></form></div></div>
     ${!done && !allChecked ? `<div class="pagecta"><button class="btn big ghost" data-act="shopDone" data-m="${mids}">${ic('checks')} Valider les courses</button><p class="muted small center">Possible même s'il reste des articles non cochés.</p></div>` : ''}
     <p class="muted small center">Appui long sur un article : voir ce que c'est.<br>Les quantités tiennent compte du nombre de personnes de chaque recette.</p>
     ${allChecked && !done ? `<div style="height:80px"></div><div class="sticky-cta ${ctaEnter ? 'enter' : ''}"><button class="btn big green" data-act="shopDone" data-m="${mids}">${ic('checks')} Tout valider</button></div>` : ''}`;
@@ -552,8 +556,8 @@ function renderCookList(ms) {
     const todo = rs.filter(x => !isCooked(m, x.r.id)), cooked = rs.filter(x => isCooked(m, x.r.id));
     return `${many ? `<div class="menuhead">${badge(m)}<h2>${esc(menuName(m))}</h2><span class="muted small">${cooked.length}/${rs.length}</span><span class="spacer"></span><button class="round sm" data-act="ledit" data-m="${m.id}" aria-label="Modifier le menu">${ic('pencil')}</button></div>` : ''}
       ${!todo.length && rs.length ? `<div class="banner green"><span class="bi">${ic('checks')}</span><div class="spacer"><b class="plain">Menu terminé !</b><br><span class="small">Archivez-le pour le retrouver dans les Archives.</span></div><button class="btn small" data-act="archive" data-m="${m.id}">Archiver</button></div>` : ''}
-      ${todo.length ? `${many ? '' : '<h2 class="section-title">À cuisiner</h2>'}${todo.map((x, i) => card(x, i)).join('')}` : ''}
-      ${cooked.length ? `<h2 class="section-title${many ? ' small' : ''}">Déjà mangé</h2>${cooked.map(x => card(x)).join('')}` : ''}`;
+      ${todo.length ? `${many ? '' : '<h2 class="section-title">À cuisiner</h2>'}<div class="cooks">${todo.map((x, i) => card(x, i)).join('')}</div>` : ''}
+      ${cooked.length ? `<h2 class="section-title${many ? ' small' : ''}">Déjà mangé</h2><div class="cooks">${cooked.map(x => card(x)).join('')}</div>` : ''}`;
   };
   view.innerHTML = `
     <p class="muted" style="margin:0">${cookedN}/${all.length} repas cuisinés</p>
@@ -676,6 +680,7 @@ function closeSheet(instant) {
 let goingHome = false;
 const TAB_LEFT = { discover: 'menu', shop: 'menu', cook: 'shop', history: 'cook', profile: 'history' };
 window.addEventListener('popstate', e => {
+  if (!history.state && location.hash) return location.reload(); // adresse modifiée à la main : boot l'ouvre
   const st = navState();
   // le navigateur a déjà animé le retour (geste iOS, retour prédictif Android) : pas de seconde animation
   const uaAnim = !!e.hasUAVisualTransition;
@@ -689,7 +694,7 @@ window.addEventListener('popstate', e => {
   // depuis Choisir, la racine n'a rien derrière elle : le retour suivant quitte l'app
   if (st.d === 0 && !st.sheet && !st.modal && !closedOverlay && tab !== 'menu') {
     const left = TAB_LEFT[tab] || 'menu';
-    if (left !== 'menu') history.pushState({ ...tabState(left), d: 1 }, '');
+    if (left !== 'menu') navPush(tabState(left));
     switchTab(left, { fromPop: true, noAnim: uaAnim });
     return;
   }
@@ -724,7 +729,7 @@ async function renderSheet(top) {
   const { id, ppl, showEn } = sheetState;
   const r = DB.byId.get(id), d = await details(id);
   if (!sheetState || sheetState.id !== id) return;
-  const y = sheet.scrollTop;
+  const y = sheet.scrollTop, cols = ['.rside', '.ingblock'], ys = cols.map(c => sheet.querySelector(c)?.scrollTop || 0); // sur PC, ces colonnes défilent à part
   const f = ppl / (d.serv || 4);
   const rt = S.get('rate:' + id, {}), fav = S.get('fav:' + id, false), inM = inMenu(id), m = menu();
   const ings = d.ing.filter(e => !e.h), main = d.ing.filter(e => !e.p), pantry = d.ing.filter(e => e.p && !e.h);
@@ -733,7 +738,7 @@ async function renderSheet(top) {
   const kws = (d.kw || []).map(kwFr).filter(Boolean);
   const steps = showEn && d.stEn ? d.stEn : d.st;
   sheet.innerHTML = `<div class="inner">
-    <div class="hero">${plate(r)}<button class="fab l" data-act="close" aria-label="Fermer">${ic('x')}</button>
+    <div class="rside"><div class="hero">${plate(r)}<button class="fab l" data-act="close" aria-label="Fermer">${ic('x')}</button>
       <button class="fab r fav" data-act="fav" data-id="${id}" aria-label="Favori">${ic(fav ? 'heartFill' : 'heart')}</button></div>
     <div class="rhead"><div class="stars">${starsTxt}</div><div class="muted">${r.rc.toLocaleString('fr-FR')} avis · ${r.r.toFixed(2).replace('.', ',')}/5</div>
       <h2>${esc(name(r))}</h2>${r.fr ? `<div class="en">${esc(r.n)}</div>` : ''}<div class="bar"></div>
@@ -749,25 +754,26 @@ async function renderSheet(top) {
       <div><div class="ic">${ic('pot')}</div><b>${minutes(d.cook)}</b><span>Cuisson</span></div>
       <div><div class="ic">${ic('flame')}</div><b>${r.kc ? r.kc + ' kcal' : '?'}</b><span>Par portion</span></div>
     </div>
-    ${kws.length || r.eq?.length ? `<div class="kw chips" style="margin-top:16px">${r.eq.map(e => { const q = EQUIP.find(x => x[0] === e); return q ? `<span class="chip">${ic(q[1], 'sm')} ${q[2]}</span>` : ''; }).join('')}${kws.map(k => `<span class="chip">${esc(k)}</span>`).join('')}</div>` : ''}
-    <div class="block"><h3>Ingrédients</h3>
+    ${kws.length || r.eq?.length ? `<div class="kw chips" style="margin-top:16px">${r.eq.map(e => { const q = EQUIP.find(x => x[0] === e); return q ? `<span class="chip">${ic(q[1], 'sm')} ${q[2]}</span>` : ''; }).join('')}${kws.map(k => `<span class="chip">${esc(k)}</span>`).join('')}</div>` : ''}</div>
+    <div class="block ingblock"><h3>Ingrédients</h3>
       <div class="forppl">Pour ${stepper('sppl', id, ppl, ic('users', 'sm'))}</div>
       ${!d.units ? `<p class="muted small center">La source ne précise pas toujours les unités : quantités indicatives (adaptées à ${ppl} pers.).</p>` : ''}
       <p class="muted small center inghint">Appui long sur un ingrédient : voir ce que c'est.</p>
       <div class="ings">${main.map(e => { if (e.h) return `<div class="ingsec">${esc(cap(e.fr || e.n))}</div>`; const q = qtyFor(e, f), nt = ingNote(e, q); return `<div class="ing" data-ing="recipe" data-i="${ings.indexOf(e)}"><div class="bub">${ingPic(e.k, e.n)}</div><b>${q != null ? esc(fmtQty(q, e.u)) : ''}</b>${esc(cap(ingLabel(e, q)))}${nt ? `<div class="orig">${esc(nt)}</div>` : ''}${e.raw && !e.fr ? `<div class="orig">${esc(e.raw)}</div>` : ''}</div>`; }).join('')}</div>
       ${pantry.length ? `<div class="pantry"><b>Vérifiez que vous avez…</b><br><span class="muted">${pantry.map(e => `<span data-ing="recipe" data-i="${ings.indexOf(e)}">${esc(cap(e.fr || e.n))}${e.q != null && e.u ? ' (' + esc(fmtQty(e.q * f, e.u)) + ')' : ''}</span>`).join(' · ')}</span></div>` : ''}
     </div>
-    <div class="block steps"><h3>Recette</h3>
+    <div class="rmain"><div class="block steps"><h3>Recette</h3>
       ${d.stEn ? `<div class="center" style="margin-bottom:8px"><button class="pill" data-act="toggleEn">${showEn ? 'Voir en français' : 'Voir la version originale (anglais)'}</button></div>` : ''}
       ${stepsHtml(steps, ings, f)}
     </div>
     <div class="rate"><h3>Vous l'avez cuisinée ?</h3>
       <div class="thumbs"><button class="${rt.thumb === 1 ? 'sel' : ''}" data-act="thumb" data-id="${id}" data-v="1" aria-label="J'ai aimé">${ic('thumbUp')}</button><button class="${rt.thumb === -1 ? 'sel' : ''}" data-act="thumb" data-id="${id}" data-v="-1" aria-label="Bof">${ic('thumbDown')}</button></div>
       <div class="st">${[1, 2, 3, 4, 5].map(i => `<button class="${(rt.stars || 0) >= i ? 'on' : ''}" data-act="stars" data-id="${id}" data-v="${i}" aria-label="${i} étoile${i > 1 ? 's' : ''}">${ic((rt.stars || 0) >= i ? 'starFill' : 'star')}</button>`).join('')}</div></div>
-    <div class="srcline">Recette de la communauté Food.com${d.by ? ' · par ' + esc(d.by) : ''} · <a href="${foodUrl(r)}" target="_blank" rel="noopener">voir l'original</a></div>
+    <div class="srcline">Recette de la communauté Food.com${d.by ? ' · par ' + esc(d.by) : ''} · <a href="${foodUrl(r)}" target="_blank" rel="noopener">voir l'original</a></div></div>
     <div class="sticky-cta${inM ? ' inpage' : ''}"><button class="btn big" data-act="${inM ? 'sremove' : 'sadd'}" data-id="${id}">${inM ? 'Retirer du menu' : `${ic('plus')} Ajouter au menu`}</button>${menus().length > 1 ? `<div class="ctasub">${badge(m)}${esc(menuName(m))}</div>` : ''}</div>
   </div>`;
   sheet.scrollTop = top ? 0 : y;
+  if (!top) cols.forEach((c, i) => { sheet.querySelector(c).scrollTop = ys[i]; });
   T.setRecipe(id);
 }
 
@@ -1012,11 +1018,20 @@ function switchTab(t, opts = {}) {
 view.addEventListener('animationend', e => { if (e.target === view) view.classList.remove('enter-fwd', 'enter-back'); });
 document.querySelectorAll('[data-ic]').forEach(el => { el.innerHTML = ic(el.dataset.ic); });
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { haptic('light'); switchTab(b.dataset.tab); } });
+// Échap ferme ce qui est au-dessus : minuteurs, fenêtre, puis fiche
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.repeat || e.isComposing) return;
+  const tp = $('#tpanel'), bg = document.querySelector('.modal-bg:not(.closing)');
+  if (tp) tp.querySelector('[data-tact=close]').click();
+  else if (bg) closeModalEl(bg);
+  else if (sheetState) A.close();
+});
 function render() {
   if (!DB.ready) return;
   const act = activeMenus();
   // Courses : recettes des listes pas encore validées ; Cuisiner : repas restants des menus dont les courses sont faites
   const n = act.filter(m => !S.get(`shopdone:${m.id}`, 0)).reduce((s, m) => s + m.items.length, 0);
+  view.dataset.tab = tab;
   const b = $('#shopBadge'); b.hidden = !n; b.textContent = n;
   const left = act.filter(m => S.get(`shopdone:${m.id}`, 0)).reduce((s, m) => s + m.items.filter(i => !isCooked(m, i.id)).length, 0), cb = $('#cookBadge');
   cb.hidden = !left; cb.textContent = left;
@@ -1049,9 +1064,23 @@ async function boot() {
   migrateMenu();
   loadLex();
   try { const r = await fetch('data/ing_img.json?v=' + DB.meta.v); if (r.ok) ingImg = await r.json(); } catch {}
+  restoreScreen();
+  S.startSync();
+}
+// F5 : l'état d'historique est encore là, on rouvre l'écran tel quel. Adresse collée : on l'empile sur Choisir.
+function restoreScreen() {
+  const hash = location.hash, st = history.state;
+  if (hash && typeof st?.d === 'number') {
+    if (st.tab in pick) pick[st.tab] = st.list || null;
+    if (st.tab === 'menu') render(); else switchTab(st.tab, { fromPop: true, noAnim: true });
+    if (st.sheet) openRecipe(st.sheet, 0, true);
+    if (st.modal) history.back(); // une fenêtre ne se rouvre pas : on retire son entrée
+    return;
+  }
   navReplace({ tab: 'menu', d: 0 });
   render();
-  S.startSync();
+  const t = Object.keys(HASH).find(k => HASH[k] === hash), id = +hash.match(/^#recette\/(\d+)$/)?.[1];
+  if (t) switchTab(t); else if (id) openRecipe(id);
 }
 T.mount({ openRecipe: id => openRecipe(id) });
 boot();
